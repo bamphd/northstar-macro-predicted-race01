@@ -83,7 +83,9 @@ class Venue:
         self.api_key = api_key
 
     def call(self, method, path, payload=None):
-        out = "/tmp/northstar_venue_resp.json"
+        # Unique scratch file per call: a timed-out curl leaves the old
+        # body behind, and a shared path would report it as this reply.
+        out = f"/tmp/northstar_venue_{os.getpid()}_{int(time.time() * 1000)}.json"
         cmd = [
             "curl", "-sS", "--max-time", "40",
             "-X", method, API + path,
@@ -217,7 +219,16 @@ class Bot:
             payload["notional"] = f"{usd:.2f}"
         else:
             payload["qty"] = f"{qty:.8f}"
-        code, body = self.venue.order(payload)
+        # The egress approval proxy stalls the first POST to this host
+        # for the full curl timeout, then lets retries through. Retry
+        # the identical payload (same client_order_id, so a request that
+        # did land cannot double-fill under a new id) up to three times.
+        code, body = 0, {}
+        for _attempt in range(3):
+            code, body = self.venue.order(payload)
+            if code != 0:
+                break
+            time.sleep(2)
         accepted = code < 300 and isinstance(body, dict) and bool(body.get("order"))
         if accepted:
             self.orders += 1
