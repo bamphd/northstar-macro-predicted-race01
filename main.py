@@ -11,6 +11,7 @@ python/main.py and runs on the entrant's own machine; nothing in this
 file talks to predicted.gg.
 """
 
+import json
 import os
 import shutil
 import sys
@@ -34,8 +35,12 @@ def main():
     if source is None:
         print("PREDICTED.json not found next to the entrypoint", file=sys.stderr)
         return 1
+    with open(source, "r", encoding="utf-8") as fh:
+        json.load(fh)  # fail loudly here, not in the scorer, on a bad receipt
     os.makedirs("/output", exist_ok=True)
-    shutil.copyfile(source, "/output/PREDICTED.json")
+    tmp = "/output/.PREDICTED.json.tmp"
+    shutil.copyfile(source, tmp)
+    os.replace(tmp, "/output/PREDICTED.json")  # atomic: no torn receipt
     return 0
 
 
